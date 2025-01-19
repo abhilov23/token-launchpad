@@ -1,53 +1,136 @@
+import React, { useState } from "react";
 import { Keypair, SystemProgram, Transaction } from "@solana/web3.js";
-// Keypair: To generate new Solana key pairs (for the mint account).
-// SystemProgram: For creating and initializing Solana accounts.
-// Transaction: To compose and send a transaction.
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
-// useConnection: Access the blockchain connection object.
-// useWallet: Access wallet information and methods for signing and sending
-import { MINT_SIZE, TOKEN_PROGRAM_ID, createInitializeMint2Instruction, createMint, getMinimumBalanceForRentExemptMint } from "@solana/spl-token"
+import { TOKEN_PROGRAM_ID, MINT_SIZE, getOrCreateAssociatedTokenAccount, createMintToInstruction, createInitializeMintInstruction } from "@solana/spl-token";
 
 export function TokenLaunchpad() {
-    const { connection } = useConnection(); //extracts the blockchain connection and wallet object to be used in the transaction
+    const { connection } = useConnection();
     const wallet = useWallet();
 
+    const [name, setName] = useState("");
+    const [symbol, setSymbol] = useState("");
+    const [initialSupply, setInitialSupply] = useState("");
+    const [metadataUri, setMetadataUri] = useState(""); // Added state for metadata URL
+
     async function createToken() {
-        const mintKeypair = Keypair.generate(); //generates a new keypair for token 
-        const lamports = await getMinimumBalanceForRentExemptMint(connection); //calculates the minimum amount for rent-exempt
+        try {
+            if (!wallet.connected) throw new Error("Please connect your wallet!");
 
-        const transaction = new Transaction().add(
-            SystemProgram.createAccount({ //creates a new account but using the user's wallet
-                fromPubkey: wallet.publicKey,
-                newAccountPubkey: mintKeypair.publicKey,
-                space: MINT_SIZE,
-                lamports,
-                programId: TOKEN_PROGRAM_ID,
-            }),
-            // Initializes the mint with decimal places and assigns it to the wallet for mint authority.
-            createInitializeMint2Instruction(mintKeypair.publicKey, 9, wallet.publicKey, wallet.publicKey, TOKEN_PROGRAM_ID)
-        );
-            
-        transaction.feePayer = wallet.publicKey; //wallet is set as fee-payer
-        transaction.recentBlockhash = (await connection.getLatestBlockhash()).blockhash; //Sets the blockhash for transaction validity.
-        transaction.partialSign(mintKeypair); //Partially signs the transaction with the mint key pair (since it's a new account).
+            if (!name || !symbol || !initialSupply || !metadataUri) {  // Check if metadataUri is provided
+                throw new Error("All fields are required!");
+            }
 
-        await wallet.sendTransaction(transaction, connection); //assigning the transaction
-        console.log(`Token mint created at ${mintKeypair.publicKey.toBase58()}`);
+            const mintKeypair = Keypair.generate();
+
+            // Calculate lamports for rent exemption for mint account
+            const lamports = await connection.getMinimumBalanceForRentExemption(MINT_SIZE);
+
+            // Create the mint account
+            const transaction = new Transaction().add(
+                SystemProgram.createAccount({
+                    fromPubkey: wallet.publicKey,
+                    newAccountPubkey: mintKeypair.publicKey,
+                    space: MINT_SIZE,
+                    lamports,
+                    programId: TOKEN_PROGRAM_ID
+                }),
+                createInitializeMintInstruction(
+                    mintKeypair.publicKey,
+                    9, // Number of decimals (1 token = 1e9 smallest units)
+                    wallet.publicKey,
+                    wallet.publicKey
+                )
+            );
+
+            // Set the fee payer and blockhash
+            transaction.feePayer = wallet.publicKey;
+            transaction.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+
+            // Sign the transaction
+            transaction.partialSign(mintKeypair);
+            await wallet.sendTransaction(transaction, connection);
+            console.log(`Token Mint created successfully: ${mintKeypair.publicKey.toBase58()}`);
+
+            // Create Associated Token Account
+            const associatedTokenAccount = await getOrCreateAssociatedTokenAccount(
+                connection,
+                wallet, // Payer for transaction fees
+                mintKeypair.publicKey,
+                wallet.publicKey // Owner of the tokens
+            );
+            console.log(`Associated Token Account: ${associatedTokenAccount.address.toBase58()}`);
+
+            // Mint Initial Supply of Tokens
+            const mintToTransaction = new Transaction().add(
+                createMintToInstruction(
+                    mintKeypair.publicKey,           // Mint address
+                    associatedTokenAccount.address,  // Associated Token Account
+                    wallet.publicKey,                // Mint authority
+                    parseInt(initialSupply) * Math.pow(10, 9) // Initial supply with decimals
+                )
+            );
+
+            await wallet.sendTransaction(mintToTransaction, connection);
+            console.log(`Initial supply minted to ${associatedTokenAccount.address.toBase58()}`);
+
+            // Handle the metadata (URI)
+            const metadata = {
+                name,
+                symbol,
+                uri: metadataUri,
+                mint: mintKeypair.publicKey,
+                creator: wallet.publicKey
+            };
+
+            console.log("Metadata:", metadata);
+
+            alert("Token created and minted successfully!");
+        } catch (error) {
+            console.error("Error creating token:", error);
+            alert(`Error: ${error.message}`);
+        }
     }
 
-    return  <div style={{
-        height: '100vh',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        flexDirection: 'column'
-    }}>
-        {/*taking details from the user*/}
-        <h1>Solana Token Launchpad</h1>
-        <input className='inputText' type='text' placeholder='Name'></input> <br />
-        <input className='inputText' type='text' placeholder='Symbol'></input> <br />
-        <input className='inputText' type='text' placeholder='Image URL'></input> <br />
-        <input className='inputText' type='text' placeholder='Initial Supply'></input> <br />
-        <button onClick={createToken} className='btn'>Create a token</button>
-    </div>
+    return (
+        <div style={{
+            height: '100vh',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            flexDirection: 'column'
+        }}>
+            <h1>Solana Token Launchpad</h1>
+            <input
+                className="inputText"
+                type="text"
+                placeholder="Name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+            /> <br />
+            <input
+                className="inputText"
+                type="text"
+                placeholder="Symbol"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value)}
+            /> <br />
+            <input
+                className="inputText"
+                type="number"
+                placeholder="Initial Supply"
+                value={initialSupply}
+                onChange={(e) => setInitialSupply(e.target.value)}
+            /> <br />
+            <input
+                className="inputText"
+                type="text"
+                placeholder="Metadata URL"
+                value={metadataUri}
+                onChange={(e) => setMetadataUri(e.target.value)}
+            /> <br />
+            <button onClick={createToken} className="btn">
+                Create Token
+            </button>
+        </div>
+    );
 }
