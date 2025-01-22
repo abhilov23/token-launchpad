@@ -1,4 +1,5 @@
 import { ConnectionProvider, WalletProvider } from '@solana/wallet-adapter-react';
+import "@radix-ui/themes/styles.css";
 import {
     WalletModalProvider,
     WalletDisconnectButton,
@@ -15,10 +16,6 @@ function App() {
     <WalletProvider wallets={[]} autoConnect > {/*defines the wallet standard: currently selecting default one*/}
     <WalletModalProvider>  {/*PROVIDES  a modal interface*/}
 
-    <div style={{ display: 'flex', justifyContent: 'space-between', padding: 20}}>
-                <WalletMultiButton /> {/*using the predefined buttons in the application */}
-                <WalletDisconnectButton /> {/*One for the connecting and one for disconnecting */}
-              </div>
 
 
     <TokenLaunchpad></TokenLaunchpad>
