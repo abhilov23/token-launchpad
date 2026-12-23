@@ -1,6 +1,7 @@
 # Solana Token Launchpad 🚀
 
 A simple and efficient Solana token launchpad that allows users to create their own SPL tokens directly from their browser. Built with React, Solana Web3.js, and Metaplex.
+<img width="1902" height="925" alt="image" src="https://github.com/user-attachments/assets/7f655caf-ef93-4113-9001-12b4c038b259" />
 
 
 **Live Demo**: [https://token-launchpad-ktggelwlk-abhilov-projects.vercel.app/](https://token-launchpad-ktggelwlk-abhilov-projects.vercel.app/)
